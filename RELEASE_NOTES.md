@@ -1,0 +1,12 @@
+# Hush release notes
+
+## 0.2.0 (build 2): 2026-12-20
+
+First public version.
+
+### Added
+- Turn each monitor on or off from the menu bar. Hush asks before keeping one off, and turns it back on if you don't answer.
+- Volume keys for a monitor's own speakers, with an on-screen level and macOS's volume sound.
+- A vertical monitor stays vertical when another screen turns off.
+- Updates from the menu or Settings. Hush asks GitHub once a day if there's a new version, which you can turn off.
+- Screens come back on their own when you quit Hush or unplug the last monitor that was on.
