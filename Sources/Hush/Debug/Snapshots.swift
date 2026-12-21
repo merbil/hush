@@ -34,6 +34,7 @@ enum Snapshots {
                 ("menubar-icons", AnyView(MenuBarMock())),
                 ("osd-volume", AnyView(OSDView(model: { let m = OSD.Model(); m.level = 62; m.screenName = main; return m }()))),
                 ("revert-panel", AnyView(RevertView(model: Countdown(remaining: 7, name: main), keep: {}, revert: {}))),
+                ("wake-all-panel", AnyView(WakeAllView(names: [main], wake: {}, cancel: {}))),
                 ("settings-general", AnyView(SettingsView(controller: controller, volume: volume, tab: 0))),
                 ("settings-displays", AnyView(SettingsView(controller: controller, volume: volume, tab: 1))),
                 ("settings-about", AnyView(SettingsView(controller: controller, volume: volume, tab: 2))),
@@ -83,7 +84,7 @@ private struct MenuMock: View {
             divider
             ForEach(rows.indices, id: \.self) { rows[$0] }
             divider
-            item("Wake All Screens", enabled: allOnEnabled)
+            item("Wake All Screens…", enabled: allOnEnabled)
             divider
             item("Settings…", shortcut: "⌘,")
         }

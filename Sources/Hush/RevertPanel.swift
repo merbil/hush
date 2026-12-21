@@ -17,6 +17,27 @@ final class RevertPanel {
         }
         let view = RevertView(model: model, keep: { finish(true) }, revert: { finish(false) })
 
+        let panel = Self.makePanel(view, on: Self.screen(awayFrom: nappedID))
+        self.panel = panel
+
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            model.remaining -= 1
+            if model.remaining <= 0 { finish(false) }
+        }
+    }
+
+    /// Asks before waking everything, on the screen in use. Waits for an answer; nothing is at risk.
+    func askToWakeAll(names: [String], wake: @escaping () -> Void) {
+        close()
+        let view = WakeAllView(names: names, wake: { [weak self] in
+            self?.close()
+            wake()
+        }, cancel: { [weak self] in self?.close() })
+        let pointer = NSEvent.mouseLocation
+        panel = Self.makePanel(view, on: NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) } ?? NSScreen.main)
+    }
+
+    private static func makePanel(_ view: some View, on screen: NSScreen?) -> NSPanel {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 150),
                             styleMask: [.titled, .nonactivatingPanel, .fullSizeContentView],
                             backing: .buffered, defer: false)
@@ -32,18 +53,13 @@ final class RevertPanel {
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = NSHostingView(rootView: view)
-        if let screen = Self.screen(awayFrom: nappedID) {
+        if let screen {
             let frame = screen.visibleFrame
             panel.setFrameOrigin(NSPoint(x: frame.midX - 180, y: frame.midY - 75))
         }
         panel.makeKeyAndOrderFront(nil) // key, so Return keeps and Escape wakes
         panel.orderFrontRegardless()
-        self.panel = panel
-
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            model.remaining -= 1
-            if model.remaining <= 0 { finish(false) }
-        }
+        return panel
     }
 
     /// The primary screen unless it is the one just napped, else any other screen.
@@ -108,6 +124,34 @@ struct RevertView: View {
                 Spacer()
                 Button("Turn It Back On", action: revert).keyboardShortcut(.cancelAction)
                 Button("Keep Off", action: keep).keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 16)
+        .frame(width: 360)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+struct WakeAllView: View {
+    let names: [String]
+    let wake: () -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 16) {
+                HushFace(mood: .asleep).frame(width: 60, height: 60)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Wake all screens?").font(.system(size: 14, weight: .semibold))
+                    Text("\(names.formatted(.list(type: .and))) will turn back on.")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                Button("Wake All", action: wake).keyboardShortcut(.defaultAction)
             }
         }
         .padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 16)

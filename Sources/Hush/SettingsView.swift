@@ -243,44 +243,52 @@ private struct DisplaysTab: View {
     @State private var locks: [String: OrientationLock] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ArrangementPreview(displays: displays, names: names, fallbackKey: fallback)
-                .frame(height: 170)
-
-            Form {
-                ForEach(displays) { display in
-                    Section(display.systemName) {
-                        TextField("Name", text: Binding(
-                            get: { names[display.key] ?? "" },
-                            set: { names[display.key] = $0; save() }
-                        ), prompt: Text(display.systemName))
-                        Picker("Orientation", selection: Binding(
-                            get: { locks[display.key] ?? .unlocked },
-                            set: { locks[display.key] = $0; controller.setOrientationLock($0, for: display) }
-                        )) {
-                            Text("Locked vertical").tag(OrientationLock.vertical)
-                            Text("Locked horizontal").tag(OrientationLock.horizontal)
-                            Text("Not locked").tag(OrientationLock.unlocked)
-                        }
+        Form {
+            Section {
+                ArrangementPreview(displays: displays, names: names)
+                    .frame(height: 170)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .padding(-10) // out to the edges of its card
+            }
+            ForEach(displays) { display in
+                Section(display.systemName) {
+                    TextField("Name", text: Binding(
+                        get: { names[display.key] ?? "" },
+                        set: { names[display.key] = $0; save() }
+                    ), prompt: Text(display.systemName))
+                    Picker("Orientation", selection: Binding(
+                        get: { locks[display.key] ?? .unlocked },
+                        set: { locks[display.key] = $0; controller.setOrientationLock($0, for: display) }
+                    )) {
+                        Text("Locked vertical").tag(OrientationLock.vertical)
+                        Text("Locked horizontal").tag(OrientationLock.horizontal)
+                        Text("Not locked").tag(OrientationLock.unlocked)
                     }
                 }
-                Picker("Stays on when the primary turns off", selection: Binding(
-                    get: { fallback },
-                    set: { fallback = $0; controller.fallbackKey = $0.isEmpty ? nil : $0 }
-                )) {
-                    Text("Any other screen").tag("")
-                    ForEach(displays) { display in
-                        Text(names[display.key].flatMap { $0.isEmpty ? nil : $0 } ?? display.systemName).tag(display.key)
-                    }
+            }
+            Picker("Stays on when the primary turns off", selection: Binding(
+                get: { fallback },
+                set: { fallback = $0; controller.fallbackKey = $0.isEmpty ? nil : $0 }
+            )) {
+                Text("Any other screen").tag("")
+                ForEach(displays) { display in
+                    Text(names[display.key].flatMap { $0.isEmpty ? nil : $0 } ?? display.systemName).tag(display.key)
                 }
             }
         }
         .onAppear {
-            displays = controller.displays()
             names = controller.customNames
             fallback = controller.fallbackKey ?? ""
-            locks = Dictionary(uniqueKeysWithValues: displays.map { ($0.key, controller.orientationLock(of: $0)) })
+            readDisplays()
         }
+        // Screens turn on and off while this is open; wait until macOS has settled them.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .debounce(for: .seconds(1), scheduler: RunLoop.main)) { _ in readDisplays() }
+    }
+
+    private func readDisplays() {
+        displays = controller.displays()
+        locks = Dictionary(uniqueKeysWithValues: displays.map { ($0.key, controller.orientationLock(of: $0)) })
     }
 
     private func save() {
@@ -288,12 +296,11 @@ private struct DisplaysTab: View {
     }
 }
 
-/// The displays as macOS arranges them, scaled to fit, as a small night scene: the display that
-/// stays on has open eyes, the ones Hush turns off are asleep.
+/// The displays as macOS arranges them, scaled to fit, as a small night scene: the displays that
+/// are on have open eyes, the ones Hush turned off are asleep.
 private struct ArrangementPreview: View {
     let displays: [DisplayInfo]
     let names: [String: String]
-    let fallbackKey: String
 
     var body: some View {
         GeometryReader { geo in
@@ -303,17 +310,17 @@ private struct ArrangementPreview: View {
             let offsetX = (geo.size.width - union.width * scale) / 2
             let offsetY = (geo.size.height - union.height * scale) / 2
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 12)
+                Rectangle()
                     .fill(LinearGradient(colors: [HushPalette.night, HushPalette.ink], startPoint: .top, endPoint: .bottom))
                 ForEach(displays.filter { !$0.bounds.isEmpty }) { display in
                     let frame = display.bounds
-                    let kept = fallbackKey.isEmpty ? !display.isPrimary : display.key == fallbackKey
+                    let isOn = display.isActive
                     let name = names[display.key].flatMap { $0.isEmpty ? nil : $0 } ?? display.systemName
                     ZStack(alignment: .bottom) {
                         RoundedRectangle(cornerRadius: 6)
-                            .fill(HushPalette.eye.opacity(kept ? 0.14 : 0.05))
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(HushPalette.eye.opacity(kept ? 0.5 : 0.2), lineWidth: 1.5))
-                        HushFace(mood: kept ? .awake : .asleep, portrait: frame.height > frame.width)
+                            .fill(HushPalette.eye.opacity(isOn ? 0.14 : 0.05))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(HushPalette.eye.opacity(isOn ? 0.5 : 0.2), lineWidth: 1.5))
+                        HushFace(mood: isOn ? .awake : .asleep, portrait: frame.height > frame.width)
                             .frame(maxWidth: .infinity, maxHeight: .infinity).padding(14).padding(.bottom, 10)
                         Text(name)
                             .font(.system(size: 10)).foregroundStyle(HushPalette.eye.opacity(0.85))
@@ -325,6 +332,7 @@ private struct ArrangementPreview: View {
                 }
             }
         }
-        .accessibilityLabel("Display arrangement preview")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(displays.map { "\(names[$0.key] ?? $0.systemName) is \($0.isActive ? "on" : "napping")" }.joined(separator: ", "))
     }
 }

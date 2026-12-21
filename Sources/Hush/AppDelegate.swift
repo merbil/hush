@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private let menu = NSMenu()
     private let revertPanel = RevertPanel()
+    private let wakeAllPanel = RevertPanel()
     private var settingsWindow: NSWindow?
     private var busy = false
     /// Shown in the menu's status line instead of an alert: an alert could land on a screen nobody sees.
@@ -217,6 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func updateIcon() {
         guard let button = statusItem?.button else { return }
         let offCount = controller.displays().filter { !$0.isActive }.count
+        if offCount == 0 { wakeAllPanel.close() } // nothing left to ask about
         button.image = MenuBarGlyph.image(asleep: offCount > 0)
         button.setAccessibilityLabel(offCount == 0 ? "Hush, all screens on" : "Hush, \(offCount) off")
         let showLabel = UserDefaults.standard.bool(forKey: Self.showLabelKey)
@@ -245,7 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
-        let allOn = NSMenuItem(title: "Wake All Screens", action: #selector(turnAllOn), keyEquivalent: "")
+        let allOn = NSMenuItem(title: "Wake All Screens…", action: #selector(askToWakeAll), keyEquivalent: "")
         allOn.target = self
         allOn.isEnabled = displays.contains { !$0.isActive }
         menu.addItem(allOn)
@@ -294,7 +296,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         toggle(key)
     }
 
-    @objc private func turnAllOn() { run(.allOn) }
+    @objc private func askToWakeAll() {
+        let off = controller.displays().filter { !$0.isActive }.map { controller.name(of: $0) }
+        guard !off.isEmpty else { return }
+        wakeAllPanel.askToWakeAll(names: off) { [weak self] in self?.wakeAll() }
+    }
+
+    /// Waits its turn if another switch is running, so a confirmed wake is never lost.
+    private func wakeAll() {
+        guard !busy else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.wakeAll() }
+            return
+        }
+        run(.allOn)
+    }
 
     private func toggleLastSwitched() {
         guard let target = optionClickTarget(in: controller.displays()) else { return }

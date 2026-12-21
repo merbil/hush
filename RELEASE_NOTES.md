@@ -1,5 +1,13 @@
 # Hush release notes
 
+## 0.2.4 (build 7): 2026-12-21
+
+### Changed
+- Wake All Screens asks before it turns everything back on.
+
+### Fixed
+- The picture in Settings, Displays now shows which screens are really on, and follows changes while it's open.
+
 ## 0.2.3 (build 6): 2026-12-21
 
 ### Fixed
