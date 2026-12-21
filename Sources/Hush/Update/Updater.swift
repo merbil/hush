@@ -208,11 +208,17 @@ final class Updater {
             state = .installing
             try await Task.detached { try UpdateInstaller.replace(bundleURL: bundleURL, with: staged) }.value
             try UpdateInstaller.relaunch(app: bundleURL)
-            NSApp.terminate(nil)
+            Self.quit()
         } catch {
             NSLog("Hush: update install failed: \(error)")
             state = .installFailed
         }
+    }
+
+    /// Quits from the run loop, not from the task calling this. With a screen off, quitting waits for
+    /// another main-actor task to wake it, and that one could never start while this one is still running.
+    static func quit() {
+        RunLoop.main.perform { NSApp.terminate(nil) }
     }
 
     // MARK: Parsing (pure, tested in tests)

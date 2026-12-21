@@ -1,5 +1,10 @@
 # Hush release notes
 
+## 0.2.3 (build 6): 2026-12-21
+
+### Fixed
+- Updating no longer hangs when a screen is off. The hang is in the version you update from, so turn every screen on before updating from 0.2.2 or older.
+
 ## 0.2.2 (build 5): 2026-12-21
 
 The same app as 0.2.1, released to try out updating from inside Hush.

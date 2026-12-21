@@ -21,6 +21,27 @@ if let index = CommandLine.arguments.firstIndex(of: "--install-update"), Command
     Task { @MainActor in exit(await UpdateInstaller.testInstall(dmg: dmg, version: version)) }
     app.run()
 }
+// Quits like an update does while a screen is off: from a task, with waking still to do. No displays touched.
+if CommandLine.arguments.contains("--quit-probe") {
+    final class Probe: NSObject, NSApplicationDelegate {
+        func applicationDidFinishLaunching(_ notification: Notification) {
+            Task { @MainActor in Updater.quit() }
+        }
+        func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                print("QUIT")
+                fflush(stdout)
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
+        }
+    }
+    let probe = Probe()
+    app.delegate = probe
+    app.setActivationPolicy(.prohibited)
+    app.run()
+}
 #endif
 let delegate = AppDelegate()
 app.delegate = delegate

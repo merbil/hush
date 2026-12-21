@@ -88,5 +88,9 @@ fresh ro; chmod 555 "$T/ro"; install_case ro "$T/ro" "$T/901.dmg" 9.0.1
 [[ $code == 3 && "$(version_of "$T/ro/Hush.app")" == 9.0.0 ]]; report "read-only folder falls back" $?
 chmod 755 "$T/ro"
 
+# Quitting for the update while a screen is off: must finish by itself, not hang.
+out="$(perl -e 'alarm 10; exec @ARGV' "$T/v900.app/Contents/MacOS/Hush" --quit-probe 2>&1)"; code=$?
+[[ $code == 0 && "$out" == *QUIT* ]]; report "quits for the update while a screen is off" $?
+
 echo "Total: $pass passed, $fail failed"
 [[ $fail == 0 ]]
