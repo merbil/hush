@@ -15,7 +15,7 @@ It's made for a monitor shared by two computers. When the monitor shows the othe
 - **Turns each monitor on or off** from the menu bar. Option-click the icon to switch the last one again.
 - **Asks before keeping a screen off.** If you don't answer in 10 seconds, it comes back on.
 - **Keeps a vertical monitor vertical** when macOS tries to turn it.
-- **Makes the volume keys work for a monitor's speakers**, if the monitor accepts volume commands.
+- **Makes the volume keys work for a monitor's speakers**, if the monitor accepts volume commands, and shows the level on screen for headphones and other speakers too.
 
 ## Getting a screen back
 

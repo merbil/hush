@@ -50,7 +50,7 @@ private struct GeneralTab: View {
             }
 
             Section {
-                Toggle("Volume keys control the monitor's speakers", isOn: $mediaKeys)
+                Toggle("Use Hush for the volume keys", isOn: $mediaKeys)
                 if mediaKeys {
                     LabeledContent("Accessibility") {
                         if hasPermission {
@@ -71,7 +71,7 @@ private struct GeneralTab: View {
                         .font(.caption).foregroundStyle(.orange)
                 }
             } footer: {
-                Text("Works when sound plays through a monitor that accepts volume commands. For headphones and other speakers the keys work as usual.")
+                Text("Hush shows its volume box for headphones and speakers too, and controls a monitor's speakers if the monitor accepts volume commands.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

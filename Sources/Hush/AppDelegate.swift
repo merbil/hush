@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateIcon()
         reapply(after: 1)
         rescue(after: 5)
-        mediaKeys.handler = { [weak self] key in self?.handleMediaKey(key) ?? false }
+        mediaKeys.handler = { [weak self] key, fine in self?.handleMediaKey(key, fine: fine) ?? false }
         updateMediaKeys(askIfNeeded: !UserDefaults.standard.bool(forKey: "askedForAccessibility"))
     }
 
@@ -113,9 +113,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Takes the volume keys only while sound goes to a monitor's speakers, which macOS can't
-    /// change. Every other output is left to macOS.
-    private func handleMediaKey(_ key: MediaKeys.Key) -> Bool {
+    /// Shows Hush's volume box for every output. Returns false, leaving the key to macOS, only
+    /// when neither the monitor nor macOS lets Hush change the volume.
+    private func handleMediaKey(_ key: MediaKeys.Key, fine: Bool) -> Bool {
+        changeMonitorVolume(key) || changeOutputVolume(key, fine: fine)
+    }
+
+    /// Headphones, AirPods, the Mac's own speakers: set through macOS, shown on the screen in use.
+    private func changeOutputVolume(_ key: MediaKeys.Key, fine: Bool) -> Bool {
+        let pointer = NSEvent.mouseLocation
+        guard let device = AudioOutput.defaultDevice, let volume = AudioOutput.volume(of: device),
+              let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? NSScreen.main
+        else { return false }
+        let name = AudioOutput.name(of: device) ?? "Sound"
+        let wasMuted = AudioOutput.isMuted(device)
+        if key == .mute {
+            guard let wasMuted, AudioOutput.setMuted(!wasMuted, of: device) else { return false }
+            osd.show(wasMuted ? .volume : .muted, level: Int((volume * 100).rounded()), screenName: name, on: screen)
+        } else {
+            let value = AudioOutput.step(from: volume, up: key == .volumeUp, fine: fine)
+            guard AudioOutput.setVolume(value, of: device) else { return false }
+            if wasMuted == true { _ = AudioOutput.setMuted(false, of: device) }
+            osd.show(.volume, level: Int((value * 100).rounded()), screenName: name, on: screen)
+            playVolumeSound()
+        }
+        return true
+    }
+
+    /// A monitor's own speakers, which macOS can't change: sent to the monitor, shown on it.
+    private func changeMonitorVolume(_ key: MediaKeys.Key) -> Bool {
         guard let output = AudioOutput.monitorName(),
               let display = controller.displays().first(where: { $0.isActive && $0.systemName == output }),
               controls.supportsVolume(display), let screen = screen(of: display) else { return false }

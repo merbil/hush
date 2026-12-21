@@ -1,5 +1,10 @@
 # Hush release notes
 
+## 0.2.1 (build 3): unreleased
+
+### Fixed
+- Hush's volume box now appears for headphones and the Mac's own speakers too, not only for a monitor's speakers.
+
 ## 0.2.0 (build 2): 2026-12-20
 
 First public version.

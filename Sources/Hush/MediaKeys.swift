@@ -9,7 +9,8 @@ final class MediaKeys {
     }
 
     /// Return true to swallow the key (Hush handled it), false to let macOS have it.
-    var handler: (Key) -> Bool = { _ in false }
+    /// `fine` is ⇧⌥ held: quarter steps, as macOS does.
+    var handler: (Key, _ fine: Bool) -> Bool = { _, _ in false }
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
@@ -76,7 +77,9 @@ final class MediaKeys {
         guard let key else { return Unmanaged.passUnretained(event) }
         // Act on key down; swallow the matching key up too, so macOS doesn't act on half a press.
         if isDown {
-            guard handler(key) else { return Unmanaged.passUnretained(event) }
+            // ⌥ alone opens macOS's Sound settings; leave that be.
+            let option = event.flags.contains(.maskAlternate), shift = event.flags.contains(.maskShift)
+            guard !option || shift, handler(key, option && shift) else { return Unmanaged.passUnretained(event) }
             claimed.insert(keyCode)
             return nil
         }
