@@ -23,7 +23,8 @@ final class OSD {
     }
 
     private var panel: NSPanel?
-    private let model = Model()
+    /// Also drawn in Settings, so the box there follows the keys.
+    let model = Model()
     private var hide: DispatchWorkItem?
     /// Bumped on every show, so a fade that started earlier can't hide the new level.
     private var generation = 0

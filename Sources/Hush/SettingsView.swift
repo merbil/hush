@@ -4,27 +4,30 @@ import SwiftUI
 
 struct SettingsView: View {
     let controller: DisplayController
+    let volume: VolumePad
     @State var tab: Int
 
-    init(controller: DisplayController, tab: Int = 0) {
+    init(controller: DisplayController, volume: VolumePad, tab: Int = 0) {
         self.controller = controller
+        self.volume = volume
         _tab = State(initialValue: tab)
     }
 
     var body: some View {
         // One fixed size for every tab, so switching tabs never resizes or clips the window.
         TabView(selection: $tab) {
-            GeneralTab().tabItem { Label("General", systemImage: "gearshape") }.tag(0)
+            GeneralTab(volume: volume).tabItem { Label("General", systemImage: "gearshape") }.tag(0)
             DisplaysTab(controller: controller).tabItem { Label("Displays", systemImage: "display.2") }.tag(1)
             AboutTab().tabItem { Label("About", systemImage: "info.circle") }.tag(2)
         }
         .formStyle(.grouped)
         .padding(12)
-        .frame(width: 520, height: 560)
+        .frame(width: 600, height: 700)
     }
 }
 
 private struct GeneralTab: View {
+    let volume: VolumePad
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @AppStorage(AppDelegate.showLabelKey) private var showLabel = false
     @State private var loginError: String?
@@ -65,13 +68,14 @@ private struct GeneralTab: View {
                 }
                 if mediaKeys {
                     Toggle("Play sound when volume changes", isOn: $volumeSound)
+                    VolumeStepPanel(pad: volume)
                 }
                 if let rival = rivalApp {
                     Text("\(rival) is running and uses the same keys. Quit it so the two don't fight.")
                         .font(.caption).foregroundStyle(.orange)
                 }
             } footer: {
-                Text("Hush shows its volume box for headphones and speakers too, and controls a monitor's speakers if the monitor accepts volume commands.")
+                Text("The percentages are how much one press changes the sound. A monitor's speakers only work if the monitor accepts volume commands.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -124,6 +128,86 @@ private struct UpdateSection: View {
         case .upToDate: return "Hush \(updater.currentVersion) is the latest version"
         default: return "Hush \(updater.currentVersion)"
         }
+    }
+}
+
+/// The two steps with the volume box beside them, to try them on the sound that's playing.
+private struct VolumeStepPanel: View {
+    let pad: VolumePad
+    @State private var canChange = false
+
+    var body: some View {
+        HStack(spacing: 20) {
+            VStack(spacing: 14) {
+                VolumeStepRow(title: "Headphones and Mac speakers", tip: "like macOS", step: .output)
+                Divider()
+                VolumeStepRow(title: "Monitor speakers", tip: "monitors get loud fast", step: .monitor)
+            }
+            if canChange {
+                VStack(spacing: 10) {
+                    OSDView(model: pad.model).scaleEffect(0.78).frame(width: OSD.size * 0.78, height: OSD.size * 0.78)
+                    HStack(spacing: 8) {
+                        Button { pad.press(.volumeDown) } label: { Label("Down", systemImage: "speaker.wave.1") }
+                        Button { pad.press(.volumeUp) } label: { Label("Up", systemImage: "speaker.wave.3") }
+                    }
+                    .buttonStyle(SoftButton())
+                }
+            }
+        }
+        .padding(.vertical, 8)
+        .onAppear { canChange = pad.refresh() }
+        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in canChange = pad.refresh() }
+    }
+}
+
+/// How much one press changes the sound, with the default as a tip under it.
+private struct VolumeStepRow: View {
+    let title: String
+    let tip: String
+    let step: VolumeStep
+    @AppStorage private var percent: Int
+
+    init(title: String, tip: String, step: VolumeStep) {
+        self.title = title
+        self.tip = tip
+        self.step = step
+        _percent = AppStorage(wrappedValue: step.standard, step.rawValue)
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text("Default: \(step.standard)%, \(tip)").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Text("\(percent)%").fontWeight(.medium).monospacedDigit()
+                .contentTransition(.numericText()).animation(.snappy(duration: 0.12), value: percent)
+            Button { change(-1) } label: { Image(systemName: "minus").frame(width: 12, height: 14) }
+            Button { change(1) } label: { Image(systemName: "plus").frame(width: 12, height: 14) }
+        }
+        .buttonStyle(SoftButton())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title), change per press")
+        .accessibilityValue("\(percent) percent")
+        .accessibilityAdjustableAction { change($0 == .increment ? 1 : -1) }
+    }
+
+    private func change(_ by: Int) {
+        percent = min(VolumeStep.range.upperBound, max(VolumeStep.range.lowerBound, percent + by))
+    }
+}
+
+/// A flat, rounded button with a thin outline.
+private struct SoftButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        configuration.label
+            .font(.system(size: 12, weight: .medium))
+            .padding(.horizontal, 9).frame(height: 28)
+            .background(shape.fill(Color.primary.opacity(configuration.isPressed ? 0.14 : 0.04)))
+            .overlay(shape.strokeBorder(Color.primary.opacity(0.18)))
+            .contentShape(shape)
     }
 }
 

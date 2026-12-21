@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let osd = OSD()
     private var permissionPoll: Timer?
     private var keyWatchdog: Timer?
+    private var volumeMemory = VolumeMemory()
     private var statusItem: NSStatusItem!
     private let menu = NSMenu()
     private let revertPanel = RevertPanel()
@@ -116,7 +117,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Shows Hush's volume box for every output. Returns false, leaving the key to macOS, only
     /// when neither the monitor nor macOS lets Hush change the volume.
     private func handleMediaKey(_ key: MediaKeys.Key, fine: Bool) -> Bool {
-        changeMonitorVolume(key) || changeOutputVolume(key, fine: fine)
+        changeMonitorVolume(key, fine: fine) || changeOutputVolume(key, fine: fine)
+    }
+
+    private lazy var volumePad = VolumePad(model: osd.model,
+                                           refresh: { [weak self] in self?.readVolume() ?? false },
+                                           press: { [weak self] key in _ = self?.handleMediaKey(key, fine: false) })
+
+    /// Puts the current output's level in the volume box without changing it.
+    private func readVolume() -> Bool {
+        let level: Int, muted: Bool, name: String
+        if let display = monitorPlayingSound() {
+            (level, muted, name) = (controls.volume(of: display), controls.isMuted(display), controller.name(of: display))
+        } else if let device = AudioOutput.defaultDevice, let volume = AudioOutput.volume(of: device) {
+            (level, muted, name) = (volumeMemory.level(of: device, reported: volume), AudioOutput.isMuted(device) == true,
+                                    AudioOutput.name(of: device) ?? "Sound")
+        } else {
+            return false
+        }
+        osd.model.level = level
+        osd.model.kind = muted ? .muted : .volume
+        osd.model.screenName = name
+        return true
+    }
+
+    /// The monitor whose speakers play the sound, if Hush can change their volume.
+    private func monitorPlayingSound() -> DisplayInfo? {
+        guard let output = AudioOutput.monitorName(),
+              let display = controller.displays().first(where: { $0.isActive && $0.systemName == output }),
+              controls.supportsVolume(display) else { return nil }
+        return display
     }
 
     /// Headphones, AirPods, the Mac's own speakers: set through macOS, shown on the screen in use.
@@ -126,31 +156,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
               let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? NSScreen.main
         else { return false }
         let name = AudioOutput.name(of: device) ?? "Sound"
+        let level = volumeMemory.level(of: device, reported: volume)
         let wasMuted = AudioOutput.isMuted(device)
         if key == .mute {
             guard let wasMuted, AudioOutput.setMuted(!wasMuted, of: device) else { return false }
-            osd.show(wasMuted ? .volume : .muted, level: Int((volume * 100).rounded()), screenName: name, on: screen)
+            osd.show(wasMuted ? .volume : .muted, level: level, screenName: name, on: screen)
         } else {
-            let value = AudioOutput.step(from: volume, up: key == .volumeUp, fine: fine)
-            guard AudioOutput.setVolume(value, of: device) else { return false }
+            let step = fine ? 1 : VolumeStep.output.percent()
+            let value = min(100, max(0, level + (key == .volumeUp ? step : -step)))
+            guard AudioOutput.setVolume(Float(value) / 100, of: device) else { return false }
+            volumeMemory.remember(value, of: device, reported: AudioOutput.volume(of: device) ?? volume)
             if wasMuted == true { _ = AudioOutput.setMuted(false, of: device) }
-            osd.show(.volume, level: Int((value * 100).rounded()), screenName: name, on: screen)
+            osd.show(.volume, level: value, screenName: name, on: screen)
             playVolumeSound()
         }
         return true
     }
 
     /// A monitor's own speakers, which macOS can't change: sent to the monitor, shown on it.
-    private func changeMonitorVolume(_ key: MediaKeys.Key) -> Bool {
-        guard let output = AudioOutput.monitorName(),
-              let display = controller.displays().first(where: { $0.isActive && $0.systemName == output }),
-              controls.supportsVolume(display), let screen = screen(of: display) else { return false }
+    private func changeMonitorVolume(_ key: MediaKeys.Key, fine: Bool) -> Bool {
+        guard let display = monitorPlayingSound(), let screen = screen(of: display) else { return false }
         let name = controller.name(of: display)
         if key == .mute {
             let muted = controls.toggleMute(display)
             osd.show(muted ? .muted : .volume, level: controls.volume(of: display), screenName: name, on: screen)
         } else {
-            let value = controls.adjustVolume(display, by: key == .volumeUp ? 1 : -1)
+            let step = fine ? 1 : VolumeStep.monitor.percent()
+            let value = controls.adjustVolume(display, by: key == .volumeUp ? step : -step)
             osd.show(.volume, level: value, screenName: name, on: screen)
             playVolumeSound()
         }
@@ -411,10 +443,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openSettings() {
         if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(controller: controller)))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(controller: controller, volume: volumePad)))
             window.title = "Hush Settings"
             window.styleMask = [.titled, .closable]
-            window.setContentSize(NSSize(width: 520, height: 560))
+            window.setContentSize(NSSize(width: 600, height: 700))
             window.isReleasedWhenClosed = false
             settingsWindow = window
         }

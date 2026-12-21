@@ -2,23 +2,46 @@ import XCTest
 @testable import Hush
 
 final class VolumeStepTests: XCTestCase {
-    func testMovesInMacOSSteps() {
-        XCTAssertEqual(AudioOutput.step(from: 0.5, up: true, fine: false), 9 / 16)
-        XCTAssertEqual(AudioOutput.step(from: 0.5, up: false, fine: false), 7 / 16)
-        XCTAssertEqual(AudioOutput.step(from: 0.5, up: true, fine: true), 33 / 64)
+    private let suite = "hush-volume-step-tests"
+    private lazy var defaults = UserDefaults(suiteName: suite)!
+
+    override func tearDown() { defaults.removePersistentDomain(forName: suite) }
+
+    func testDefaultsAndSavedSteps() {
+        XCTAssertEqual(VolumeStep.output.percent(in: defaults), 6)
+        XCTAssertEqual(VolumeStep.monitor.percent(in: defaults), 1)
+        defaults.set(3, forKey: VolumeStep.output.rawValue)
+        XCTAssertEqual(VolumeStep.output.percent(in: defaults), 3)
+        XCTAssertEqual(VolumeStep.monitor.percent(in: defaults), 1)
     }
 
-    func testStaysInRange() {
-        XCTAssertEqual(AudioOutput.step(from: 1, up: true, fine: false), 1)
-        XCTAssertEqual(AudioOutput.step(from: 0, up: false, fine: false), 0)
+    /// A zero step would make the keys do nothing; a huge one could blast the speakers.
+    func testOddSavedValuesStayInRange() {
+        defaults.set(0, forKey: VolumeStep.monitor.rawValue)
+        XCTAssertEqual(VolumeStep.monitor.percent(in: defaults), 1)
+        defaults.set(100, forKey: VolumeStep.monitor.rawValue)
+        XCTAssertEqual(VolumeStep.monitor.percent(in: defaults), 10)
     }
 
-    /// A press must always move the level, even when it sits between two steps.
-    func testNeverGetsStuckBetweenSteps() {
-        for percent in 1...99 {
-            let level = Float(percent) / 100
-            XCTAssertGreaterThan(AudioOutput.step(from: level, up: true, fine: false), level)
-            XCTAssertLessThan(AudioOutput.step(from: level, up: false, fine: false), level)
+    /// AirPods snap to 16 levels: 1% steps must still get from silent to full, and back.
+    func testSmallStepsMoveACoarseOutput() {
+        var memory = VolumeMemory()
+        var reported: Float = 0
+        for direction in [1, -1] {
+            for _ in 0..<100 {
+                let next = memory.level(of: 7, reported: reported) + direction
+                reported = (Float(next) / 100 * 16).rounded() / 16
+                memory.remember(next, of: 7, reported: reported)
+            }
+            XCTAssertEqual(reported, direction == 1 ? 1 : 0)
         }
+    }
+
+    func testForgetsWhenSomethingElseChangesTheVolume() {
+        var memory = VolumeMemory()
+        memory.remember(31, of: 7, reported: 0.3125)
+        XCTAssertEqual(memory.level(of: 7, reported: 0.3125), 31)
+        XCTAssertEqual(memory.level(of: 7, reported: 0.8), 80)
+        XCTAssertEqual(memory.level(of: 8, reported: 0.5), 50)
     }
 }

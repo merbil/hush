@@ -9,7 +9,7 @@ final class MediaKeys {
     }
 
     /// Return true to swallow the key (Hush handled it), false to let macOS have it.
-    /// `fine` is ⇧⌥ held: quarter steps, as macOS does.
+    /// `fine` is ⇧⌥ held: the smallest step, 1%.
     var handler: (Key, _ fine: Bool) -> Bool = { _, _ in false }
 
     private var tap: CFMachPort?

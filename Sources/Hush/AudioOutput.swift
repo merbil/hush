@@ -83,10 +83,4 @@ enum AudioOutput {
         var value = UInt32(muted ? 1 : 0)
         return AudioObjectSetPropertyData(device, &where_, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value) == noErr
     }
-
-    /// The next level on macOS's own scale: 16 steps, or 64 when `fine`.
-    static func step(from volume: Float, up: Bool, fine: Bool) -> Float {
-        let steps: Float = fine ? 64 : 16
-        return min(steps, max(0, (volume * steps).rounded() + (up ? 1 : -1))) / steps
-    }
 }

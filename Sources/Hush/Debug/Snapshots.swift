@@ -11,6 +11,10 @@ enum Snapshots {
         let url = URL(fileURLWithPath: folder)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         let main = "LG ULTRAFINE", vertical = "LG FULL HD"
+        let level = OSD.Model()
+        level.level = 30
+        level.screenName = "External Headphones"
+        let volume = VolumePad(model: level, refresh: { true }, press: { _ in })
 
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let shots: [(String, AnyView)] = [
@@ -30,9 +34,9 @@ enum Snapshots {
                 ("menubar-icons", AnyView(MenuBarMock())),
                 ("osd-volume", AnyView(OSDView(model: { let m = OSD.Model(); m.level = 62; m.screenName = main; return m }()))),
                 ("revert-panel", AnyView(RevertView(model: Countdown(remaining: 7, name: main), keep: {}, revert: {}))),
-                ("settings-general", AnyView(SettingsView(controller: controller, tab: 0))),
-                ("settings-displays", AnyView(SettingsView(controller: controller, tab: 1))),
-                ("settings-about", AnyView(SettingsView(controller: controller, tab: 2))),
+                ("settings-general", AnyView(SettingsView(controller: controller, volume: volume, tab: 0))),
+                ("settings-displays", AnyView(SettingsView(controller: controller, volume: volume, tab: 1))),
+                ("settings-about", AnyView(SettingsView(controller: controller, volume: volume, tab: 2))),
             ]
             for (name, view) in shots {
                 render(view, appearance: appearance, to: url.appendingPathComponent("\(name)-\(suffix).png"))

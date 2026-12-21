@@ -1,6 +1,9 @@
 # Hush release notes
 
-## 0.2.1 (build 3): unreleased
+## 0.2.1 (build 4): 2026-12-21
+
+### Added
+- Choose how much one press of a volume key changes the sound, separately for headphones and for a monitor's speakers.
 
 ### Fixed
 - Hush's volume box now appears for headphones and the Mac's own speakers too, not only for a monitor's speakers.
