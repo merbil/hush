@@ -1,5 +1,9 @@
 # Hush release notes
 
+## 0.2.2 (build 5): 2026-12-21
+
+The same app as 0.2.1, released to try out updating from inside Hush.
+
 ## 0.2.1 (build 4): 2026-12-21
 
 ### Added
